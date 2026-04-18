@@ -1,0 +1,36 @@
+version: 2
+
+models:
+  - name: kpi_daily_sales
+    description: "Pre-aggregated daily sales KPIs with WoW/MoM"
+    columns:
+      - name: kpi_date
+        tests: [not_null]
+      - name: total_revenue
+        tests: [not_null]
+      - name: total_orders
+        tests: [not_null]
+
+  - name: kpi_customer_cohorts
+    description: "Monthly cohort retention matrix"
+    columns:
+      - name: cohort_month
+        tests: [not_null]
+      - name: months_since_first
+        tests: [not_null]
+      - name: retention_rate
+        tests:
+          - not_null
+          - accepted_range:
+              min_value: 0
+              max_value: 1
+
+  - name: kpi_product_performance
+    description: "Monthly product revenue & unit rankings"
+    columns:
+      - name: kpi_month
+        tests: [not_null]
+      - name: product_id
+        tests: [not_null]
+      - name: rank_by_revenue
+        tests: [not_null]

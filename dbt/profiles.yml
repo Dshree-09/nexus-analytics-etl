@@ -1,0 +1,24 @@
+nexus_analytics:
+  target: prod
+  outputs:
+    prod:
+      type: postgres
+      host: "{{ env_var('NEXUS_PG_HOST', 'postgres-dw') }}"
+      port: 5432
+      user: "{{ env_var('NEXUS_PG_USER', 'nexus') }}"
+      password: "{{ env_var('NEXUS_PG_PASS', 'nexus_pass') }}"
+      dbname: nexus_analytics
+      schema: gold
+      threads: 4
+      keepalives_idle: 0
+      connect_timeout: 10
+
+    dev:
+      type: postgres
+      host: localhost
+      port: 5432
+      user: nexus
+      password: nexus_pass
+      dbname: nexus_analytics
+      schema: gold_dev
+      threads: 2

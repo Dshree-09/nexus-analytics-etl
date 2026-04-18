@@ -1,0 +1,178 @@
+version: '3.8'
+
+x-airflow-common: &airflow-common
+  image: nexus-airflow:latest
+  build:
+    context: .
+    dockerfile: docker/Dockerfile.airflow
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres-airflow:5432/airflow
+    AIRFLOW__CORE__FERNET_KEY: 'ZmDfcTF7_60GrrY167zsiPd67pEvs0aGOv2oasOM1Pg='
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
+    AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+    AIRFLOW__API__AUTH_BACKENDS: 'airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session'
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: 'true'
+    AIRFLOW__CORE__DEFAULT_TIMEZONE: UTC
+    AIRFLOW_CONN_NEXUS_DW: postgresql+psycopg2://nexus:nexus_pass@postgres-dw:5432/nexus_analytics
+    DBT_PROFILES_DIR: /opt/airflow/dbt
+    PYTHONPATH: /opt/airflow/plugins
+  volumes:
+    - ./airflow/dags:/opt/airflow/dags
+    - ./airflow/plugins:/opt/airflow/plugins
+    - ./airflow/logs:/opt/airflow/logs
+    - ./dbt:/opt/airflow/dbt
+    - ./great_expectations:/opt/airflow/great_expectations
+    - ./scripts:/opt/airflow/scripts
+    - ./data:/opt/airflow/data
+  depends_on: &airflow-common-depends-on
+    postgres-airflow:
+      condition: service_healthy
+    postgres-dw:
+      condition: service_healthy
+
+services:
+  # ─────────────────────────────────────────
+  # PostgreSQL – Airflow metadata
+  # ─────────────────────────────────────────
+  postgres-airflow:
+    image: postgres:15-alpine
+    container_name: nexus_postgres_airflow
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres_airflow_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 10s
+      retries: 5
+      start_period: 5s
+    restart: always
+    ports:
+      - "5433:5432"
+    networks:
+      - nexus_network
+
+  # ─────────────────────────────────────────
+  # PostgreSQL – Data Warehouse
+  # ─────────────────────────────────────────
+  postgres-dw:
+    image: postgres:15-alpine
+    container_name: nexus_postgres_dw
+    environment:
+      POSTGRES_USER: nexus
+      POSTGRES_PASSWORD: nexus_pass
+      POSTGRES_DB: nexus_analytics
+    volumes:
+      - postgres_dw_data:/var/lib/postgresql/data
+      - ./sql/ddl:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "nexus", "-d", "nexus_analytics"]
+      interval: 10s
+      retries: 5
+      start_period: 10s
+    restart: always
+    ports:
+      - "5432:5432"
+    networks:
+      - nexus_network
+
+  # ─────────────────────────────────────────
+  # Airflow – Init
+  # ─────────────────────────────────────────
+  airflow-init:
+    <<: *airflow-common
+    container_name: nexus_airflow_init
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        airflow db init &&
+        airflow users create \
+          --username admin \
+          --firstname Nexus \
+          --lastname Admin \
+          --role Admin \
+          --email admin@nexusanalytics.io \
+          --password admin123
+    environment:
+      <<: *airflow-common-env
+    depends_on:
+      <<: *airflow-common-depends-on
+    networks:
+      - nexus_network
+
+  # ─────────────────────────────────────────
+  # Airflow – Webserver
+  # ─────────────────────────────────────────
+  airflow-webserver:
+    <<: *airflow-common
+    container_name: nexus_airflow_webserver
+    command: webserver
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+    networks:
+      - nexus_network
+
+  # ─────────────────────────────────────────
+  # Airflow – Scheduler
+  # ─────────────────────────────────────────
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: nexus_airflow_scheduler
+    command: scheduler
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8974/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+    networks:
+      - nexus_network
+
+  # ─────────────────────────────────────────
+  # pgAdmin – DB GUI
+  # ─────────────────────────────────────────
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: nexus_pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@nexusanalytics.io
+      PGADMIN_DEFAULT_PASSWORD: admin123
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      - postgres-dw
+    restart: always
+    networks:
+      - nexus_network
+
+volumes:
+  postgres_airflow_data:
+  postgres_dw_data:
+  pgadmin_data:
+
+networks:
+  nexus_network:
+    driver: bridge
+    name: nexus_analytics_network

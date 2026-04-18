@@ -1,0 +1,50 @@
+version: 2
+
+models:
+  - name: dim_customer
+    description: "SCD Type-2 customer dimension"
+    columns:
+      - name: customer_sk
+        tests: [unique, not_null]
+      - name: customer_id
+        tests: [not_null]
+      - name: full_name
+        tests: [not_null]
+      - name: country
+        tests: [not_null]
+      - name: segment
+        tests:
+          - accepted_values:
+              values: ["Consumer", "Corporate", "Home Office", "Small Business", "Enterprise", "Unknown"]
+
+  - name: dim_product
+    description: "SCD Type-2 product dimension"
+    columns:
+      - name: product_sk
+        tests: [unique, not_null]
+      - name: category
+        tests: [not_null]
+
+  - name: fact_sales
+    description: "Core sales fact table"
+    columns:
+      - name: order_id
+        tests: [unique, not_null]
+      - name: order_date_sk
+        tests:
+          - not_null
+          - relationships:
+              to: source('gold', 'dim_date')
+              field: date_sk
+      - name: customer_sk
+        tests:
+          - not_null
+      - name: product_sk
+        tests:
+          - not_null
+      - name: quantity
+        tests:
+          - not_null
+      - name: net_revenue
+        tests:
+          - not_null

@@ -1,0 +1,54 @@
+name: nexus_analytics
+version: '1.0.0'
+config-version: 2
+
+profile: nexus_analytics
+
+model-paths:  ["models"]
+test-paths:   ["tests"]
+macro-paths:  ["macros"]
+seed-paths:   ["seeds"]
+analysis-paths: ["analyses"]
+target-path:  "target"
+clean-targets: ["target", "dbt_packages"]
+
+require-dbt-version: ">=1.7.0"
+
+models:
+  nexus_analytics:
+    bronze:
+      +schema: bronze
+      +materialized: view
+      +tags: ["bronze"]
+
+    silver:
+      +schema: silver
+      +materialized: incremental
+      +unique_key: "{{ model.name }}_sk"
+      +on_schema_change: fail
+      +tags: ["silver"]
+
+    gold:
+      +schema: gold
+      +tags: ["gold"]
+      dimensions:
+        +materialized: table
+        +tags: ["dimension"]
+      facts:
+        +materialized: incremental
+        +unique_key: order_id
+        +on_schema_change: fail
+        +tags: ["fact"]
+
+    platinum:
+      +schema: platinum
+      +materialized: table
+      +tags: ["platinum", "reporting"]
+      +post-hook:
+        - "{{ log('Refreshed platinum model: ' ~ this, info=True) }}"
+
+vars:
+  nexus_analytics:
+    start_date: '2022-01-01'
+    price_band_budget_max: 50
+    price_band_premium_min: 200

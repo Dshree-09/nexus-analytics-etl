@@ -1,0 +1,52 @@
+version: 2
+
+sources:
+  - name: silver
+    schema: silver
+    description: "Cleaned and conformed data from the Silver layer"
+    tables:
+      - name: orders
+        description: "Cleaned orders with validated types and deduplication"
+        columns:
+          - name: order_id
+            description: "Business key for order"
+            tests:
+              - unique
+              - not_null
+          - name: quantity
+            tests:
+              - not_null
+          - name: net_revenue
+            tests:
+              - not_null
+      - name: customers
+        description: "Cleaned customer master"
+        columns:
+          - name: customer_id
+            tests: [unique, not_null]
+      - name: products
+        description: "Cleaned product catalog"
+        columns:
+          - name: product_id
+            tests: [unique, not_null]
+      - name: employees
+        columns:
+          - name: employee_id
+            tests: [unique, not_null]
+
+  - name: gold
+    schema: gold
+    tables:
+      - name: dim_date
+        description: "Date dimension seeded at init"
+        columns:
+          - name: date_sk
+            tests: [unique, not_null]
+      - name: dim_sales_channel
+        columns:
+          - name: channel_sk
+            tests: [unique, not_null]
+      - name: dim_order_status
+        columns:
+          - name: status_sk
+            tests: [unique, not_null]
